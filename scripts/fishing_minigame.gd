@@ -3,6 +3,7 @@ extends Control
 signal fish_caught
 signal fish_escaped
 
+const FISH_CATALOG = preload("res://scripts/fish_catalog.gd")
 const FONT = preload("res://art/ui/m3x6.ttf")
 const EASY_WORDS: Array[String] = ["BAIT", "NET", "WAVE", "REEL"]
 const MEDIUM_WORDS: Array[String] = ["KEEP REELING", "COLD WATER", "HUNGRY KRAKEN"]
@@ -27,15 +28,11 @@ func start_game(fish: Sprite2D) -> void:
 	active = true
 	target_fish = fish
 	typed_text = ""
-	var fish_value := 5
-	if fish.texture == preload("res://art/kalad/kuldne.png"):
-		fish_value = 25
-	elif fish.texture == preload("res://art/kalad/oranz.png"):
-		fish_value = 10
+	var species := FISH_CATALOG.for_texture(fish.texture)
 	var choices: Array[String] = EASY_WORDS
-	if fish_value >= 25:
+	if species["tier"] == 2:
 		choices = HARD_WORDS
-	elif fish_value >= 10:
+	elif species["tier"] == 1:
 		choices = MEDIUM_WORDS
 	target_text = choices[randi_range(0, choices.size() - 1)].to_lower()
 	time_limit = 2.8 + float(target_text.length()) * 0.34
@@ -76,8 +73,7 @@ func _process(delta: float) -> void:
 
 func update_fish_position() -> void:
 	if is_instance_valid(target_fish):
-		var fish_center := Vector2(target_fish.texture.get_size()) * 0.5
-		fish_screen_position = target_fish.global_position + fish_center
+		fish_screen_position = target_fish.to_global(target_fish.offset)
 
 func finish(caught: bool) -> void:
 	active = false

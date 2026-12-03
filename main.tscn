@@ -1,6 +1,5 @@
 [gd_scene format=3 uid="uid://bk51nhi01coa6"]
 
-[ext_resource type="PackedScene" path="res://scenes/dokk.tscn" id="90_dockview"]
 [ext_resource type="Texture2D" uid="uid://bgyeyjy25ip01" path="res://art/taust/Taevas.png" id="1_efxa6"]
 [ext_resource type="Texture2D" uid="uid://dwkhd0x42wa31" path="res://art/taust/Kuu.png" id="2_dg77c"]
 [ext_resource type="Texture2D" uid="uid://bg06xtex312vb" path="res://art/taust/Mets taga.png" id="3_ycdy4"]
@@ -26,6 +25,9 @@
 [ext_resource type="Script" uid="uid://c8f7864qp31ca" path="res://scripts/day_hud.gd" id="24_day_hud"]
 [ext_resource type="Script" uid="uid://dbep15limxj33" path="res://scripts/vesi_pind.gd" id="25_vesi"]
 [ext_resource type="AudioStream" uid="uid://ckfrf0bomjvyk" path="res://art/audio/plop.wav" id="26_plop"]
+[ext_resource type="Script" uid="uid://emw6qijn05v6" path="res://scripts/ambience.gd" id="27_ambience"]
+[ext_resource type="Script" uid="uid://ctjy7xe5jmm26" path="res://scripts/kraken_presence.gd" id="28_kraken"]
+[ext_resource type="PackedScene" path="res://scenes/dokk.tscn" id="90_dockview"]
 
 [sub_resource type="Theme" id="Theme_hud"]
 default_font = ExtResource("16_2cqfq")
@@ -76,6 +78,12 @@ script = ExtResource("25_vesi")
 [node name="Vetikad" type="Sprite2D" parent="." unique_id=753097856]
 texture = ExtResource("7_yaehf")
 centered = false
+
+[node name="KrakenPresence" type="Node2D" parent="." unique_id=1798758717 node_paths=PackedStringArray("day_hud", "fishing_minigame", "water")]
+script = ExtResource("28_kraken")
+day_hud = NodePath("../UI/DayHUD")
+fishing_minigame = NodePath("../UI/FishingMinigame")
+water = NodePath("../VeePind")
 
 [node name="FishSchool" type="Node2D" parent="." unique_id=1763252313]
 script = ExtResource("20_fish_school")
@@ -134,7 +142,7 @@ volume_db = -2.0
 
 [node name="Tamiil" type="Line2D" parent="Paat" unique_id=1480360417]
 
-[node name="DockView" parent="." instance=ExtResource("90_dockview")]
+[node name="DockView" parent="." unique_id=172018802 instance=ExtResource("90_dockview")]
 
 [node name="UI" type="CanvasLayer" parent="." unique_id=38469330]
 
@@ -262,3 +270,8 @@ script = ExtResource("22_store")
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("23_minigame")
+
+[node name="Ambience" type="Node" parent="." unique_id=2100854223 node_paths=PackedStringArray("boat", "day_hud")]
+script = ExtResource("27_ambience")
+boat = NodePath("../Paat")
+day_hud = NodePath("../UI/DayHUD")

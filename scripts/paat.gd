@@ -11,6 +11,7 @@ extends Node2D
 @export var wake_force := 0.0      # kui palju paat sõites vett loksutab (0 = üldse mitte)
 @export var rocking_angle := 0.012
 @export var max_tilt := 0.12   # kui palju lained paati maksimaalselt kallutavad
+const FISH_CATALOG = preload("res://scripts/fish_catalog.gd")
 const UI_FONT = preload("res://art/ui/m3x6.ttf")
 
 const SURFACE_Y := 10.0            # veepind (106 - 96)
@@ -20,7 +21,11 @@ const ROD_VECTOR := Vector2(-24, -16)  # käest õnge otsani
 const HULL_LEFT := 4.0     # paadi põhja vasak ots (Paat-i suhtes)
 const HULL_RIGHT := 44.0   # paadi põhja parem ots
 
-enum State { IDLE, CASTING, IN_WATER, BITE, MINIGAME }
+@export_range(0.1, 30.0, 0.1) var bite_interval := 2.5
+@export_range(0.0, 1.0, 0.01) var bite_chance := 0.35
+@export_range(0.1, 5.0, 0.1) var reel_duration := 1.1
+
+enum State { IDLE, CASTING, IN_WATER, BITE, MINIGAME, REELING }
 var state := State.IDLE
 var depth := 0.0
 var fly_t := 0.0   # 0 = konks õnge otsas, 1 = konks vees
@@ -31,6 +36,13 @@ var boat_x := 0.0   # paadi praegune asukoht (x), muutub sõudes
 var rest_rotation := 0.0
 var waterline := 0.0   # kui sügavalt paat vees istub
 var bite_cooldown := 0.0
+var bite_elapsed := 0.0
+var reel_progress := 0.0
+var reel_start := Vector2.ZERO
+var reel_surface := Vector2.ZERO
+var reel_surface_time := 0.5
+var reel_broke_surface := false
+var reel_tween: Tween
 var cast_tween: Tween
 var target_fish: Sprite2D
 var catch_popup: Control
@@ -128,9 +140,7 @@ func _process(delta: float) -> void:
 		if state == State.IDLE:
 			start_cast()
 		elif state == State.IN_WATER:
-			state = State.IDLE
-			if water:
-				water.splash(fishing_x(), -0.8)
+			start_reeling()
 		elif state == State.BITE and is_instance_valid(target_fish):
 			state = State.MINIGAME
 			queue_redraw()
@@ -171,46 +181,140 @@ func _process(delta: float) -> void:
 			hook.position = hook_pos + Vector2(-2, 0)
 			line.points = PackedVector2Array([tip, bob, hook_pos])
 			if state == State.IN_WATER:
-				try_find_fish(hook.position)
+				update_bite_chance(delta)
 			elif state == State.BITE:
 				queue_redraw()
+
+		State.REELING:
+			update_reeling(reel_progress)
 
 func _draw() -> void:
 	if state == State.BITE:
 		draw_string(UI_FONT, bobber.position + Vector2(-1, -7), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("f2dfb7"))
 
-func try_find_fish(hook_local_position: Vector2) -> void:
+func update_bite_chance(delta: float) -> void:
 	if bite_cooldown > 0.0:
 		return
-	var fish_position: Vector2 = fish_school.to_local(to_global(hook_local_position))
-	target_fish = fish_school.find_fish_near(fish_position)
-	if target_fish != null:
-		state = State.BITE
-		queue_redraw()
+	bite_elapsed += delta
+	var interval: float = maxf(0.1, bite_interval * upgrade_store.bite_interval_multiplier())
+	if bite_elapsed < interval:
+		return
+	bite_elapsed = fmod(bite_elapsed, interval)
+	var chance := clampf(bite_chance * upgrade_store.bite_chance_multiplier(), 0.0, 1.0)
+	if randf() >= chance:
+		return
+	target_fish = Sprite2D.new()
+	var species := FISH_CATALOG.roll_species(depth, upgrade_store.rarity_bonus(), randf())
+	target_fish.texture = species["texture"]
+	# Source artwork faces left: anchor its mouth at the hook's tip.
+	target_fish.offset = Vector2(target_fish.texture.get_width() * 0.5, 0.0)
+	target_fish.position = Vector2(2, 1)
+	hook.add_child(target_fish)
+	state = State.BITE
+	queue_redraw()
+
+func clear_target_fish() -> void:
+	if is_instance_valid(target_fish):
+		target_fish.queue_free()
+	target_fish = null
 
 func _on_fish_caught() -> void:
-	if not day_hud.is_fishing():
+	if not day_hud.is_fishing() or state != State.MINIGAME:
 		return
+	# Bank a completed challenge immediately, even at the end of a round.
 	if is_instance_valid(target_fish):
-		var caught_texture: Texture2D = target_fish.texture
-		var reward: int = fish_school.catch_fish(target_fish)
-		day_hud.record_catch(reward)
-		catch_popup.show_catch(caught_texture, reward)
-	target_fish = null
-	state = State.IDLE
+		day_hud.record_catch(fish_school.get_fish_value(target_fish))
+	start_reeling()
+
+
+func start_reeling() -> void:
+	if reel_tween != null and reel_tween.is_valid():
+		reel_tween.kill()
+	state = State.REELING
+	# Store the line attachment rather than the sprite's top-left corner.
+	reel_start = to_global(hook.position + Vector2(2, 0))
+	var surface_y := rest_position.y + SURFACE_Y
+	if water:
+		surface_y = water.height_at(fishing_x())
+	reel_surface = get_parent().to_global(Vector2(fishing_x(), surface_y))
+	reel_surface.x = reel_start.x
+	var depth_ratio := clampf(depth / max_depth, 0.0, 1.0)
+	reel_surface_time = lerpf(0.28, 0.58, depth_ratio)
+	reel_broke_surface = false
+	reel_progress = 0.0
+	var duration := reel_duration * lerpf(0.8, 1.3, depth_ratio)
+	if not is_instance_valid(target_fish):
+		duration *= 0.8
+	reel_tween = create_tween()
+	# Timing is shaped per phase below; a single ease would stall at the surface.
+	reel_tween.tween_method(update_reeling, 0.0, 1.0, duration)
+	reel_tween.tween_callback(finish_reeling)
+	update_reeling(0.0)
+	queue_redraw()
+
+
+func update_reeling(progress: float) -> void:
+	reel_progress = progress
+	var lift := smoothstep(0.0, 0.84, progress)
+	rod.rotation = 0.24 * sin(lift * PI)
+	var tip := rod_tip()
+	var hang := tip + Vector2(0, HANG_LENGTH)
+	var anchor: Vector2
+	if progress < reel_surface_time:
+		var pull := progress / reel_surface_time
+		anchor = to_local(reel_start.lerp(reel_surface, pull * pull))
+		bobber.visible = true
+		bobber.position = to_local(reel_surface) + Vector2(-1, -2)
+		line.points = PackedVector2Array([tip, to_local(reel_surface), anchor])
+	else:
+		if not reel_broke_surface:
+			reel_broke_surface = true
+			if water:
+				water.splash(fishing_x(), -0.8)
+			water_plop.pitch_scale = randf_range(1.08, 1.16)
+			water_plop.play()
+		bobber.visible = false
+		var launch := to_local(reel_surface)
+		var flight := clampf((progress - reel_surface_time) / (0.84 - reel_surface_time), 0.0, 1.0)
+		var eased := 1.0 - pow(1.0 - flight, 2.0)
+		var rise := maxf(8.0, launch.y - hang.y)
+		anchor = launch.bezier_interpolate(launch + Vector2(0, -rise * 0.65), hang + Vector2(-7, -8), hang, eased)
+		if progress > 0.84:
+			var settle := (progress - 0.84) / 0.16
+			var swing := 0.45 * sin(settle * TAU) * pow(1.0 - settle, 2.0)
+			anchor = tip + Vector2(sin(swing), cos(swing)) * HANG_LENGTH
+		var points := PackedVector2Array()
+		for index in range(9):
+			var t := float(index) / 8.0
+			var sag := sin(t * PI) * sin(progress * PI) * 1.5
+			points.append(tip.lerp(anchor, t) + Vector2(0, sag))
+		line.points = points
+	hook.position = anchor + Vector2(-2, 0)
+	if is_instance_valid(target_fish):
+		target_fish.rotation = sin(progress * TAU * 2.0) * 0.18 * sin(progress * PI)
+
+
+func finish_reeling() -> void:
+	update_reeling(1.0)
 	rod.rotation = 0.0
-	bobber.visible = false
+	if is_instance_valid(target_fish):
+		catch_popup.show_catch(target_fish.texture, fish_school.get_fish_value(target_fish))
+	clear_target_fish()
+	state = State.IDLE
+	bite_elapsed = 0.0
 	bite_cooldown = 0.8
 	queue_redraw()
 
 func _on_fish_escaped() -> void:
-	target_fish = null
+	clear_target_fish()
 	state = State.IN_WATER
+	bite_elapsed = 0.0
 	bite_cooldown = 1.5
 	queue_redraw()
 
 func start_cast() -> void:
 	state = State.CASTING
+	bite_elapsed = 0.0
 	fly_t = 0.0
 	depth = min_depth
 	cast_tween = create_tween()
@@ -239,8 +343,11 @@ func reset_fishing(at_dock: bool = false) -> void:
 		catch_popup.cancel()
 	if cast_tween != null and cast_tween.is_valid():
 		cast_tween.kill()
+	if reel_tween != null and reel_tween.is_valid():
+		reel_tween.kill()
 	fishing_minigame.cancel()
-	target_fish = null
+	clear_target_fish()
+	bite_elapsed = 0.0
 	state = State.IDLE
 	depth = min_depth
 	rod.rotation = 0.0

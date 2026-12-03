@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Fish or Die"
-run/main_scene="uid://bk51nhi01coa6"
+run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 

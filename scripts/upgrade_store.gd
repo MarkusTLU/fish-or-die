@@ -13,6 +13,7 @@ var shop_panel: Control
 var coins_label: Label
 var dialogue_label: Label
 var round_label: Label
+var perks_label: Label
 var depart_button: Button
 var card_buttons: Dictionary = {}
 var levels := {
@@ -25,12 +26,12 @@ var levels := {
 }
 
 const ITEMS := [
-	{"name": "Deep Line", "description": "Reach deeper water", "price": 20, "tint": Color("31556a")},
-	{"name": "Quick Reel", "description": "Move your hook faster", "price": 15, "tint": Color("42634d")},
+	{"name": "Deep Line", "description": "+10 depth; better rare odds", "price": 20, "tint": Color("31556a")},
+	{"name": "Quick Reel", "description": "Faster hook and retrieval", "price": 15, "tint": Color("42634d")},
 	{"name": "Steady Hull", "description": "Keep the boat steady", "price": 30, "tint": Color("66543f")},
-	{"name": "Fish Finder", "description": "Spot more fish", "price": 25, "tint": Color("354b70")},
-	{"name": "Golden Bait", "description": "A tempting little lure", "price": 20, "tint": Color("756238")},
-	{"name": "Salvage Hook", "description": "Bring up better finds", "price": 35, "tint": Color("644852")},
+	{"name": "Fish Finder", "description": "20% faster bite checks", "price": 25, "tint": Color("354b70")},
+	{"name": "Golden Bait", "description": "25% better bite chance", "price": 20, "tint": Color("756238")},
+	{"name": "Salvage Hook", "description": "+50% rare fish weight", "price": 35, "tint": Color("644852")},
 ]
 
 func _ready() -> void:
@@ -50,6 +51,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open_dock(message: String) -> void:
 	dialogue_label.text = message
+	perks_label.text = "PERKS: " + perk_summary()
+	perks_label.tooltip_text = "After 1 survived round: Seasoned Angler (+10% bite chance, 10% faster checks). After 3: Deep Instinct (+25% rare fish weight). Perks last for this run."
 	round_label.text = "ROUND %d: %d GOLD / %ds" % [day_hud.day_number, day_hud.quota, int(day_hud.round_duration())]
 	depart_button.text = "ROW OUT [U]"
 	visible = true
@@ -65,7 +68,6 @@ func build_shop() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
-	# Opaque deep-water backdrop makes this read as a separate end-of-day screen.
 	var backdrop := ColorRect.new()
 	backdrop.color = Color("101d2b")
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -139,6 +141,10 @@ func build_shop() -> void:
 	speaker.position = Vector2(4, 0)
 	speaker.size = Vector2(50, 12)
 	dialogue_content.add_child(speaker)
+	perks_label = make_label("", 10, Color("a7d8e8"))
+	perks_label.position = Vector2(63, 1)
+	perks_label.size = Vector2(220, 10)
+	dialogue_content.add_child(perks_label)
 	dialogue_label = make_label("Oh, you survived another day. Better gear might keep you alive tomorrow.", 12, Color("e3e5df"))
 	dialogue_label.position = Vector2(4, 11)
 	dialogue_label.size = Vector2(285, 25)
@@ -225,5 +231,38 @@ func apply_upgrade(item_name: String) -> void:
 			boat.max_depth += 10.0
 		"Quick Reel":
 			boat.speed += 12.0
+			boat.reel_duration *= 0.8
 		"Steady Hull":
-			boat.drift_distance = maxf(0.0, boat.drift_distance - 0.5)
+			boat.max_tilt *= 0.65
+			boat.rocking_angle *= 0.65
+
+
+# Modifiers derive from owned equipment and run progress; they cannot stack
+# accidentally when the dock is reopened or fishing is reset.
+func bite_interval_multiplier() -> float:
+	var multiplier := 0.8 if levels["Fish Finder"] > 0 else 1.0
+	if day_hud.rounds_survived >= 1:
+		multiplier *= 0.9
+	return multiplier
+
+
+func bite_chance_multiplier() -> float:
+	var multiplier := 1.25 if levels["Golden Bait"] > 0 else 1.0
+	if day_hud.rounds_survived >= 1:
+		multiplier *= 1.1
+	return multiplier
+
+
+func rarity_bonus() -> float:
+	var bonus := 0.5 if levels["Salvage Hook"] > 0 else 0.0
+	if day_hud.rounds_survived >= 3:
+		bonus += 0.25
+	return bonus
+
+
+func perk_summary() -> String:
+	if day_hud.rounds_survived >= 3:
+		return "ANGLER + DEEP INSTINCT"
+	if day_hud.rounds_survived >= 1:
+		return "ANGLER | DEEP INSTINCT AT 3"
+	return "SURVIVE 1 / 3 ROUNDS TO UNLOCK"

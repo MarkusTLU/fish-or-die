@@ -1,15 +1,13 @@
 extends Control
-## Presentation only: rewards and fishing continue independently of this reveal.
 
 const FONT = preload("res://art/ui/m3x6.ttf")
-const GOLD_FISH = preload("res://art/kalad/kuldne.png")
-const ORANGE_FISH = preload("res://art/kalad/oranz.png")
+const FISH_CATALOG = preload("res://scripts/fish_catalog.gd")
 const PANEL_SIZE := Vector2(120, 28)
 
 var fish_texture: Texture2D
 var fish_name := ""
+var fish_rarity := ""
 var reward := 0
-var accent := Color("a7d8e8")
 var reveal := 0.0
 var elapsed := 0.0
 var departure := 0.0
@@ -27,14 +25,9 @@ func show_catch(texture: Texture2D, value: int) -> void:
 	cancel()
 	fish_texture = texture
 	reward = value
-	fish_name = "SARDINE"
-	accent = Color("a7d8e8")
-	if texture == GOLD_FISH:
-		fish_name = "GOLDFISH"
-		accent = Color("ffd35a")
-	elif texture == ORANGE_FISH:
-		fish_name = "ORANGEFISH"
-		accent = Color("ff9b42")
+	var species := FISH_CATALOG.for_texture(texture)
+	fish_name = species["name"]
+	fish_rarity = species["rarity"]
 	reveal = 0.0
 	elapsed = 0.0
 	departure = 0.0
@@ -66,14 +59,12 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if fish_texture == null:
 		return
-	# Occupy the open sky between the HUD panels, leaving the lake unobscured.
 	var origin := Vector2(roundf(size.x * 0.5), 23.0)
 	origin.y -= (1.0 - reveal) * 52.0 + departure * 52.0
 	draw_set_transform(origin)
 	var panel := Rect2(-PANEL_SIZE * 0.5, PANEL_SIZE)
 	var cream := Color("f2dfb7")
 	var outline := Color("3c4a53")
-	# Match the existing HUD: square frame, opaque dark fill, one-pixel border.
 	draw_rect(panel, Color("11171c"))
 	draw_rect(panel, outline, false, 1.0)
 	var title_position := Vector2(-23, -2)
@@ -82,8 +73,7 @@ func _draw() -> void:
 		draw_string(FONT, title_position + Vector2(split, 1), fish_name + "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cream)
 		draw_string(FONT, title_position - Vector2(split, 1), fish_name + "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, outline)
 	draw_string(FONT, title_position, fish_name + "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, cream)
-	draw_string(FONT, Vector2(-23, 9), "+%d GOLD" % reward, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, cream)
-	# One quick spin-and-pop settles into a small trophy bob.
+	draw_string(FONT, Vector2(-23, 9), "%s +%d GOLD" % [fish_rarity, reward], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, cream)
 	var fish_center := origin + Vector2(-42, sin(elapsed * 4.0) * 1.0)
 	draw_set_transform(fish_center, (1.0 - reveal) * -0.5)
 	var fish_scale := 1.5 * maxf(0.01, reveal)

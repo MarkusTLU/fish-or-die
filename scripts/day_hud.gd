@@ -1,5 +1,8 @@
 extends Control
-## Owns the run. Catch value stays separate from spendable gold until sold.
+
+signal round_started
+signal round_finished(won: bool)
+signal dock_rejected
 
 enum Phase { DOCK, FISHING, GAME_OVER }
 
@@ -78,6 +81,7 @@ func start_round() -> void:
 	dock_view.leave()
 	phase = Phase.FISHING
 	update_hud()
+	round_started.emit()
 
 func _process(delta: float) -> void:
 	if not is_fishing():
@@ -109,6 +113,7 @@ func go_to_dock() -> void:
 	if catch_value < quota:
 		show_message("KRAKEN: Not enough fish! %d / %d GOLD" % [catch_value, quota])
 		boat.boat_x = boat.max_x - 14.0
+		dock_rejected.emit()
 		return
 	complete_round()
 
@@ -116,6 +121,7 @@ func complete_round() -> void:
 	if not is_fishing():
 		return
 	phase = Phase.DOCK
+	round_finished.emit(true)
 	boat.reset_fishing(true)
 	var sold_value := catch_value
 	var sold_count := bucket_count
@@ -135,11 +141,11 @@ func end_run() -> void:
 	if not is_fishing():
 		return
 	phase = Phase.GAME_OVER
+	round_finished.emit(false)
 	boat.reset_fishing()
 	boat.set_process(false)
 	shop.close_dock()
 	message_label.text = ""
-	# Sink the existing boat before fading to the results screen.
 	var sink := create_tween()
 	sink.tween_property(boat, "position:y", boat.position.y + 35.0, 1.0)
 	sink.parallel().tween_property(boat, "rotation", 0.45, 1.0)
