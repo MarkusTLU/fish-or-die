@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Kursor="*res://scripts/kursor.gd"
 UIAudio="*res://scripts/ui_audio.gd"
 
 [display]
@@ -28,6 +29,14 @@ window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 
+[input]
+
+attract_fish={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":16,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":70,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
@@ -38,10 +47,3 @@ textures/canvas_textures/default_texture_filter=0
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-
-[input]
-
-attract_fish={
-"deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":70)]
-}

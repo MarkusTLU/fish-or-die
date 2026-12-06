@@ -18,6 +18,11 @@ const WHISPERS: Array[String] = [
 @export_range(-40.0, 0.0, 0.5) var approaching_volume_db := -15.0
 @export_range(-40.0, 0.0, 0.5) var growl_volume_db := -12.0
 @export_range(0.0, 1.0, 0.01) var shadow_opacity := 0.65
+# Kombitsad on kogu aeg doki all paremal: sama joonistus nagu varem,
+# lihtsalt 90 kraadi pööratud, nii et need ulatuvad paremalt vasakule.
+@export var dock_arm_origin := Vector2(332.0, 148.0)
+# Iga kombitsa pikkus (1.0 = nagu algselt). Ülevalt alla: 5 kombitsat.
+@export var dock_arm_lengths: Array[float] = [1.0, 1.45, 1.0, 1.3, 1.0]
 
 var rng := RandomNumberGenerator.new()
 var event_remaining := 0.0
@@ -28,6 +33,7 @@ var shadow_duration := 0.0
 var shadow_x := 0.0
 var shadow_direction := 1.0
 var shadow_strength := 1.0
+var time := 0.0
 var ambient_voice: AudioStreamPlayer
 var growl_voice: AudioStreamPlayer
 var ambient_fade: Tween
@@ -85,11 +91,12 @@ func _process(delta: float) -> void:
 	growl_cooldown = maxf(0.0, growl_cooldown - delta)
 	if not day_hud.is_fishing():
 		return
+	time += delta
+	queue_redraw()
 	if shadow_duration > 0.0:
 		shadow_age += delta
 		if shadow_age >= shadow_duration:
 			shadow_duration = 0.0
-		queue_redraw()
 	event_remaining -= delta
 	# Do not distract from typing, or overlap a previous call/growl.
 	if fishing_minigame.active or ambient_voice.playing or growl_voice.playing:
@@ -157,15 +164,16 @@ func stop_sounds() -> void:
 	growl_fade.tween_callback(growl_voice.stop)
 
 
+# Algne kombitsa kuju (kraken_tentacles.gd), pööratud: alla -> vasakule.
+func dock_arm_points(arm: int, elapsed: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for point in TENTACLES.arm_points(arm, elapsed):
+		points.append(dock_arm_origin + Vector2(-point.y * dock_arm_lengths[arm], point.x))
+	return points
+
+
 func _draw() -> void:
-	if shadow_duration <= 0.0 or not day_hud.is_fishing():
+	if not day_hud.is_fishing():
 		return
-	var progress := clampf(shadow_age / shadow_duration, 0.0, 1.0)
-	var reveal := sin(progress * PI)
-	var opacity := clampf(shadow_opacity * reveal * reveal * shadow_strength, 0.0, 1.0)
-	var drift := shadow_direction * (progress - 0.5) * 24.0
-	# The same five arms as the dock Kraken, drifting entirely below the water.
-	# Their upper ends remain safely beneath even the lowest animated wave.
-	var origin := Vector2(roundf(shadow_x + drift), water.surface_y + 8.0)
-	draw_set_transform(origin)
-	TENTACLES.draw_arms(self, shadow_age, opacity)
+	for arm in range(TENTACLES.ARM_COUNT):
+		TENTACLES.draw_arm(self, dock_arm_points(arm, time), shadow_opacity)

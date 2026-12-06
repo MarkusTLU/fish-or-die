@@ -28,10 +28,8 @@
 [ext_resource type="Script" uid="uid://emw6qijn05v6" path="res://scripts/ambience.gd" id="27_ambience"]
 [ext_resource type="Script" uid="uid://ctjy7xe5jmm26" path="res://scripts/kraken_presence.gd" id="28_kraken"]
 [ext_resource type="PackedScene" path="res://scenes/dokk.tscn" id="90_dockview"]
-
-[ext_resource type="Script" path="res://scripts/interaction_prompt.gd" id="91_prompt"]
-
-[ext_resource type="Script" path="res://scripts/gameplay_audio.gd" id="92_audio"]
+[ext_resource type="Script" uid="uid://b3qxtrtkj7dxv" path="res://scripts/interaction_prompt.gd" id="91_prompt"]
+[ext_resource type="Script" uid="uid://cmeieuf7kxrve" path="res://scripts/gameplay_audio.gd" id="92_audio"]
 
 [sub_resource type="Theme" id="Theme_hud"]
 default_font = ExtResource("16_2cqfq")
@@ -252,9 +250,10 @@ offset_right = 312.0
 offset_bottom = 66.0
 horizontal_alignment = 1
 
-[node name="DockPrompt" type="Control" parent="UI/DayHUD"]
+[node name="DockPrompt" type="Control" parent="UI/DayHUD" unique_id=1739415773]
 unique_name_in_owner = true
 visible = false
+anchors_preset = 0
 mouse_filter = 2
 script = ExtResource("91_prompt")
 
@@ -273,5 +272,5 @@ script = ExtResource("27_ambience")
 boat = NodePath("../Paat")
 day_hud = NodePath("../UI/DayHUD")
 
-[node name="GameplayAudio" type="Node" parent="."]
+[node name="GameplayAudio" type="Node" parent="." unique_id=1355204630]
 script = ExtResource("92_audio")

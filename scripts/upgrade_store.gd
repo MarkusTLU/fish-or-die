@@ -27,14 +27,23 @@ var levels := {
 	"Salvage Hook": 0,
 }
 
+# Iga upgrade'i tasemed: "values" on mõju, "prices" järgmise taseme hind.
+# Mängu tasakaalustamiseks muuda ainult neid numbreid.
 const ITEMS := [
-	{"name": "Deep Line", "description": "Unlock deep water (+25)", "price": 20, "tint": Color("31556a")},
-	{"name": "Quick Reel", "description": "2x hook speed", "price": 15, "tint": Color("42634d")},
-	{"name": "Sharper Hook", "description": "+1 second to type", "price": 30, "tint": Color("66543f")},
-	{"name": "Double Hook", "description": "25% chance: two fish", "price": 25, "tint": Color("354b70")},
-	{"name": "Golden Bait", "description": "Fish bite 30% sooner", "price": 20, "tint": Color("756238")},
-	{"name": "Salvage Hook", "description": "+50% rare fish weight", "price": 35, "tint": Color("644852")},
+	{"name": "Deep Line", "description": "Unlock deep water (+25)", "values": [25.0], "prices": [200], "tint": Color("31556a")},
+	{"name": "Quick Reel", "description": "%sx hook speed", "values": [1.5, 2.0, 2.5], "prices": [15, 35, 70], "tint": Color("42634d")},
+	{"name": "Sharper Hook", "description": "+%s sec to type", "values": [1.0, 2.0, 3.0], "prices": [25, 50, 90], "tint": Color("66543f")},
+	{"name": "Double Hook", "description": "%s%% chance: two fish", "values": [0.05, 0.10, 0.15], "prices": [20, 45, 85], "tint": Color("354b70")},
+	{"name": "Golden Bait", "description": "Fish bite %s%% sooner", "values": [0.10, 0.20, 0.30], "prices": [15, 35, 70], "tint": Color("756238")},
+	{"name": "Salvage Hook", "description": "+%s%% rare fish weight", "values": [0.10, 0.20, 0.30], "prices": [25, 55, 100], "tint": Color("644852")},
 ]
+const REEL_DURATION_FACTORS := [0.9, 0.8, 0.7]   # Quick Reel teeb ka väljatõmbamise kiiremaks
+
+var card_prices: Dictionary = {}
+var card_levels: Dictionary = {}
+var card_descriptions: Dictionary = {}
+var base_speed := -1.0
+var base_reel_duration := -1.0
 
 func _ready() -> void:
 	coins_hud.text = str(coins)
@@ -115,14 +124,7 @@ func build_shop() -> void:
 	depart_button.size = Vector2(92, 15)
 	depart_button.add_theme_font_override("font", FONT)
 	depart_button.add_theme_font_size_override("font_size", 12)
-	depart_button.add_theme_stylebox_override("normal", panel_style(Color("263f4d"), Color("aec0b5"), 1, 1))
-	depart_button.add_theme_stylebox_override("hover", panel_style(Color("355565"), Color("e7c77c"), 1, 1))
-	depart_button.add_theme_stylebox_override("pressed", panel_style(Color("172b37"), Color("e7c77c"), 1, 1))
-	var focus_style := StyleBoxFlat.new()
-	focus_style.bg_color = Color.TRANSPARENT
-	focus_style.border_color = Color("e7c77c")
-	focus_style.set_border_width_all(1)
-	depart_button.add_theme_stylebox_override("focus", focus_style)
+	style_button(depart_button)
 	depart_button.pressed.connect(day_hud.close_shop)
 	add_child(depart_button)
 
@@ -160,16 +162,22 @@ func make_card(item: Dictionary) -> PanelContainer:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 0)
 	card.add_child(content)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 2)
+	content.add_child(header)
 	var title := make_label(item["name"], 13, Color("fff0ce"))
-	title.size = Vector2(82, 11)
-	content.add_child(title)
-	var description := make_label(item["description"], 10, Color("d0d9d2"))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var level_label := make_label("", 10, Color("a7d8e8"))
+	level_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	header.add_child(level_label)
+	var description := make_label("", 10, Color("d0d9d2"))
 	description.size = Vector2(82, 10)
 	content.add_child(description)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 2)
 	content.add_child(footer)
-	var price := make_label("%d C" % item["price"], 11, Color("f2dfb7"))
+	var price := make_label("", 11, Color("f2dfb7"))
 	price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(price)
 	var buy_button := Button.new()
@@ -177,12 +185,75 @@ func make_card(item: Dictionary) -> PanelContainer:
 	buy_button.custom_minimum_size = Vector2(27, 14)
 	buy_button.add_theme_font_override("font", FONT)
 	buy_button.add_theme_font_size_override("font_size", 10)
-	buy_button.add_theme_color_override("font_color", Color("fff0ce"))
-	buy_button.add_theme_stylebox_override("normal", panel_style(Color("263f4d"), Color("aec0b5"), 1, 1))
+	style_button(buy_button)
 	buy_button.pressed.connect(purchase.bind(item))
 	footer.add_child(buy_button)
 	card_buttons[item["name"]] = buy_button
+	card_prices[item["name"]] = price
+	card_levels[item["name"]] = level_label
+	card_descriptions[item["name"]] = description
+	refresh_card(item)
 	return card
+
+
+func max_level(item: Dictionary) -> int:
+	return item["prices"].size()
+
+
+# Mõju tekst: näitab järgmist taset, mida saab osta, või viimast, kui kõik on ostetud.
+func effect_text(item: Dictionary, level_index: int) -> String:
+	var text: String = item["description"]
+	if not text.contains("%s"):
+		return text
+	var value: float = item["values"][level_index]
+	if text.contains("%%"):
+		return text % str(int(round(value * 100.0)))
+	return text % String.num(value, 1).trim_suffix(".0")
+
+
+func refresh_card(item: Dictionary) -> void:
+	var item_name: String = item["name"]
+	var level: int = levels[item_name]
+	var top := max_level(item)
+	var button: Button = card_buttons[item_name]
+	card_descriptions[item_name].text = effect_text(item, mini(level, top - 1))
+	card_levels[item_name].text = "" if top == 1 else "LVL %d/%d" % [level, top]
+	if level >= top:
+		card_prices[item_name].text = "-"
+		button.text = "OWNED" if top == 1 else "MAX"
+		button.disabled = true
+		button.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	else:
+		card_prices[item_name].text = "%d C" % item["prices"][level]
+		button.text = "BUY"
+		button.disabled = false
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+# Kõik poe nupud: sama kandiline pikslistiil igas olekus (ka hiire all ja MAX/OWNED korral).
+func style_button(button: Button) -> void:
+	var dark := Color("1b2b37")
+	button.add_theme_color_override("font_color", Color("fff0ce"))
+	button.add_theme_color_override("font_focus_color", Color("fff0ce"))
+	button.add_theme_color_override("font_hover_color", dark)
+	button.add_theme_color_override("font_pressed_color", dark)
+	button.add_theme_color_override("font_hover_pressed_color", dark)
+	button.add_theme_color_override("font_disabled_color", Color("7f8f8c"))
+	button.add_theme_stylebox_override("normal", panel_style(Color("263f4d"), Color("aec0b5"), 1, 1))
+	# Hiire all: nupp läheb kuldseks ja tekst tumedaks.
+	button.add_theme_stylebox_override("hover", panel_style(Color("e7c77c"), Color("fff0ce"), 1, 1))
+	# Vajutades: tumedam kuld ja tekst vajub 1 piksli alla.
+	var pressed := panel_style(Color("b8913f"), Color("e7c77c"), 1, 1)
+	pressed.content_margin_top = 2
+	pressed.content_margin_bottom = 0
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
+	button.add_theme_stylebox_override("disabled", panel_style(Color(0, 0, 0, 0.18), Color("6f8584"), 1, 1))
+	var focus_style := StyleBoxFlat.new()
+	focus_style.bg_color = Color.TRANSPARENT
+	focus_style.border_color = Color("e7c77c")
+	focus_style.set_border_width_all(1)
+	button.add_theme_stylebox_override("focus", focus_style)
+
 
 func make_label(value: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -204,10 +275,11 @@ func purchase(item: Dictionary) -> void:
 	if not visible or day_hud.phase != day_hud.Phase.DOCK:
 		return
 	var item_name: String = item["name"]
-	var price: int = item["price"]
-	if int(levels[item_name]) > 0:
-		dialogue_label.text = "You already bought that one, chum."
+	var level: int = levels[item_name]
+	if level >= max_level(item):
+		dialogue_label.text = "That's as good as it gets, chum."
 		return
+	var price: int = item["prices"][level]
 	if coins < price:
 		dialogue_label.text = "Not enough coins, chum. Bring me a better haul tomorrow."
 		return
@@ -218,9 +290,7 @@ func purchase(item: Dictionary) -> void:
 	coins_transacted.emit()
 	apply_upgrade(item_name)
 	dialogue_label.text = "A fine choice. Let's see if it helps you survive tomorrow."
-	var button: Button = card_buttons[item_name]
-	button.text = "OWNED"
-	button.disabled = true
+	refresh_card(item)
 
 func award_coins(amount: int) -> void:
 	coins += amount
@@ -230,19 +300,33 @@ func award_coins(amount: int) -> void:
 	if is_instance_valid(coins_label):
 		coins_label.text = str(coins)
 
+func item_value(item_name: String) -> float:
+	var level: int = levels[item_name]
+	if level <= 0:
+		return 0.0
+	for item in ITEMS:
+		if item["name"] == item_name:
+			return item["values"][level - 1]
+	return 0.0
+
+
 func apply_upgrade(item_name: String) -> void:
 	match item_name:
 		"Deep Line":
-			boat.max_depth += 25.0
+			boat.max_depth += item_value("Deep Line")
 		"Quick Reel":
-			boat.speed *= 2.0
-			boat.reel_duration *= 0.8
+			# Arvutatakse alati algväärtusest, et tasemed ei korrutaks üksteist.
+			if base_speed < 0.0:
+				base_speed = boat.speed
+				base_reel_duration = boat.reel_duration
+			boat.speed = base_speed * item_value("Quick Reel")
+			boat.reel_duration = base_reel_duration * REEL_DURATION_FACTORS[levels["Quick Reel"] - 1]
 
 
 # Modifiers derive from owned equipment and run progress; they cannot stack
 # accidentally when the dock is reopened or fishing is reset.
 func bite_interval_multiplier() -> float:
-	var multiplier := 0.7 if levels["Golden Bait"] > 0 else 1.0
+	var multiplier := 1.0 - item_value("Golden Bait")
 	if day_hud.rounds_survived >= 1:
 		multiplier *= 0.9
 	return multiplier
@@ -256,7 +340,7 @@ func bite_chance_multiplier() -> float:
 
 
 func rarity_bonus() -> float:
-	var bonus := 0.5 if levels["Salvage Hook"] > 0 else 0.0
+	var bonus := item_value("Salvage Hook")
 	if day_hud.rounds_survived >= 3:
 		bonus += 0.25
 	return bonus
@@ -271,8 +355,8 @@ func perk_summary() -> String:
 
 
 func typing_bonus() -> float:
-	return 1.0 if levels["Sharper Hook"] > 0 else 0.0
+	return item_value("Sharper Hook")
 
 
 func catch_count(roll: float) -> int:
-	return 2 if levels["Double Hook"] > 0 and roll < 0.25 else 1
+	return 2 if roll < item_value("Double Hook") else 1

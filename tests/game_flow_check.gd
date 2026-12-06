@@ -129,15 +129,23 @@ func run() -> void:
 	var worst_catch_seconds := 6.0 + 0.87 + 1.1 * 1.3 + 0.8 + 2.8 + 23.0 * 0.34
 	check(worst_catch_seconds * 5.0 + 10.0 < hud.day_length_seconds, "First quota has time for five minimum-value deep fish and travel")
 	hud.open_shop()
-	shop.award_coins(200)
+	shop.award_coins(360)
 	for item in shop.ITEMS:
 		shop.purchase(item)
-	check(boat.max_depth == 65.0 and boat.speed == 80.0, "Depth and reel upgrades")
-	check(shop.coins == 55, "Purchase accounting")
+	check(boat.max_depth == 65.0 and boat.speed == 60.0, "Depth and reel upgrades")
+	check(shop.coins == 60, "Purchase accounting")
 	check(feedback.coin.playing, "Successful purchases play coin sound")
 	shop.purchase(shop.ITEMS[0])
-	check(shop.coins == 55 and boat.max_depth == 65.0, "Owned upgrades cannot charge or stack twice")
-	check(shop.catch_count(0.1) == 2 and shop.catch_count(0.5) == 1, "Double hook outcomes")
+	check(shop.coins == 60 and boat.max_depth == 65.0, "Owned upgrades cannot charge or stack twice")
+	check(shop.catch_count(0.03) == 2 and shop.catch_count(0.1) == 1, "Double hook outcomes")
+	shop.award_coins(575)
+	for i in 3:
+		for item in shop.ITEMS:
+			shop.purchase(item)
+	check(shop.coins == 0 and boat.speed == 100.0 and is_equal_approx(boat.reel_duration, 1.1 * 0.7), "Quick Reel levels set speed from base")
+	check(shop.typing_bonus() == 3.0 and shop.catch_count(0.14) == 2 and shop.catch_count(0.16) == 1, "Sharper and Double Hook level 3")
+	check(is_equal_approx(shop.rarity_bonus(), 0.3 + (0.25 if hud.rounds_survived >= 3 else 0.0)), "Salvage Hook level 3")
+	check(shop.card_buttons["Quick Reel"].text == "MAX" and shop.card_buttons["Deep Line"].text == "OWNED", "Maxed cards are locked")
 	await process_frame
 	await capture("/tmp/fish-shop.png")
 	hud.close_shop()
@@ -149,10 +157,10 @@ func run() -> void:
 	presence.shadow_age = presence.shadow_duration * 0.5
 	presence.queue_redraw()
 	await capture("/tmp/fish-lake-tentacles.png")
-	var tentacles = load("res://scripts/kraken_tentacles.gd")
-	for arm in range(tentacles.ARM_COUNT):
-		for point in tentacles.arm_points(arm, presence.shadow_age):
-			check(point.y + 8.0 - 3.5 > 1.0, "Lake tentacles stay fully submerged")
+	for arm in range(5):
+		for point in presence.dock_arm_points(arm, presence.time):
+			check(point.y - 3.0 > presence.water.surface_y + 1.0, "Lake tentacles stay fully submerged")
+			check(point.x > 230.0, "Lake tentacles stay under the dock")
 	await process_frame
 	await capture("/tmp/fish-prompt-dock.png")
 	boat.bite_chance = 1.0
@@ -170,7 +178,7 @@ func run() -> void:
 	boat.hook.add_child(fish)
 	boat.target_fish = fish
 	typing.start_game(fish)
-	check(is_equal_approx(typing.time_limit, 3.8 + typing.target_text.length() * 0.34), "Sharper Hook extends timer")
+	check(is_equal_approx(typing.time_limit, 2.8 + shop.typing_bonus() + typing.target_text.length() * 0.34), "Sharper Hook extends timer")
 	typing.target_text = "Bait Net"
 	key(typing, "b")
 	check(feedback.wrong.playing, "Incorrect character plays wrong sound")
@@ -196,7 +204,7 @@ func run() -> void:
 	check(quota_events[0] == 1, "Further catches do not repeat quota sound")
 	hud.time_remaining = 0.0
 	hud._process(0.01)
-	check(hud.rounds_survived == 1 and shop.coins >= 105 and not dock.quota_accepted, "Timeout sells qualifying catch; next quota requires acceptance")
+	check(hud.rounds_survived == 1 and shop.coins >= 50 and not dock.quota_accepted, "Timeout sells qualifying catch; next quota requires acceptance")
 	check(presence.shadow_duration == 0.0, "Tentacles clear when returning to dock")
 	check(feedback.coin.playing, "Selling catch plays coin sound")
 	dock.accept_quota()
