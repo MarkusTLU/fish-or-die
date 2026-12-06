@@ -25,8 +25,9 @@ func place_at(x: float) -> void:
 
 func _process(delta: float) -> void:
 	var dir := Input.get_axis("ui_left", "ui_right") if can_move else 0.0
-	if dir != 0.0:
-		x_pos = clampf(x_pos + dir * walk_speed * delta, min_x, max_x)
+	var next_x := clampf(x_pos + dir * walk_speed * delta, min_x, max_x)
+	if not is_equal_approx(next_x, x_pos):
+		x_pos = next_x
 		anim.flip_h = dir < 0.0
 		if anim.animation != "walk":
 			anim.play("walk")

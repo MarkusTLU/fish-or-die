@@ -2,6 +2,5 @@
 .godot/
 /android/
 
-# Local metadata and tests
+# Local metadata
 .DS_Store
-/tests/

@@ -3,6 +3,7 @@ extends Control
 signal round_started
 signal round_finished(won: bool)
 signal dock_rejected
+signal quota_reached
 
 enum Phase { DOCK, FISHING, GAME_OVER }
 
@@ -68,7 +69,7 @@ func is_fishing() -> bool:
 	return phase == Phase.FISHING
 
 func start_round() -> void:
-	if phase != Phase.DOCK:
+	if phase != Phase.DOCK or not dock_view.quota_accepted:
 		return
 	catch_value = 0
 	bucket_count = 0
@@ -98,13 +99,15 @@ func _process(delta: float) -> void:
 		else:
 			end_run()
 
-func record_catch(value: int) -> void:
+func record_catch(value: int, count: int = 1) -> void:
 	if not is_fishing():
 		return
-	bucket_count += 1
+	var already_met := catch_value >= quota
+	bucket_count += count
 	catch_value += value
 	update_hud()
-	if catch_value >= quota:
+	if catch_value >= quota and not already_met:
+		quota_reached.emit()
 		show_message("QUOTA MET - RETURN TO THE DOCK")
 
 func go_to_dock() -> void:
@@ -146,20 +149,24 @@ func end_run() -> void:
 	boat.set_process(false)
 	shop.close_dock()
 	message_label.text = ""
-	var sink := create_tween()
-	sink.tween_property(boat, "position:y", boat.position.y + 35.0, 1.0)
-	sink.parallel().tween_property(boat, "rotation", 0.45, 1.0)
 	var overlay := ColorRect.new()
-	overlay.color = Color.BLACK
-	overlay.modulate.a = 0.0
+	overlay.name = "GameOverOverlay"
+	overlay.color = Color(0, 0, 0, 0)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_parent().add_child(overlay)
-	sink.tween_property(overlay, "modulate:a", 1.0, 0.5)
+	var dim := create_tween()
+	dim.tween_property(overlay, "color:a", 0.38, 0.6)
+	dim.tween_interval(1.9)
+	dim.tween_property(overlay, "color:a", 1.0, 0.7)
+	var attack := preload("res://scripts/kraken_death.gd").new()
+	attack.name = "KrakenDeath"
+	boat.get_parent().add_child(attack)
 	var content := VBoxContainer.new()
 	content.position = Vector2(30, 24)
 	content.size = Vector2(260, 132)
-	content.add_theme_constant_override("separation", 6)
+	content.add_theme_constant_override("separation", 3)
 	overlay.add_child(content)
+	content.hide()
 	for text_value in ["GAME OVER", "The Kraken claimed your boat.", "Catch: %d / %d gold" % [catch_value, quota], "Rounds survived: %d" % rounds_survived, "Gold: %d   Total earned: %d" % [shop.coins, total_gold_earned]]:
 		var label := Label.new()
 		label.text = text_value
@@ -173,7 +180,18 @@ func end_run() -> void:
 	retry.add_theme_font_size_override("font_size", 14)
 	retry.pressed.connect(restart_run)
 	content.add_child(retry)
-	retry.grab_focus()
+	var title_button := Button.new()
+	title_button.text = "TITLE SCREEN"
+	title_button.add_theme_font_override("font", FONT)
+	title_button.add_theme_font_size_override("font_size", 14)
+	title_button.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/title.tscn"))
+	content.add_child(title_button)
+	attack.finished.connect(func() -> void:
+		content.show()
+		retry.grab_focus()
+		attack.queue_free()
+	)
+	attack.start(boat, boat.water)
 
 func restart_run() -> void:
 	get_tree().reload_current_scene()

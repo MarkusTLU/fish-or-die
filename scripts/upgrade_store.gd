@@ -1,6 +1,8 @@
 extends Control
 
-const FONT = preload("res://art/ui/m3x6.ttf")
+signal coins_transacted
+
+const FONT = preload("res://art/ui/m5x7.ttf")
 const COIN_ICON = preload("res://art/ui/ikoon_kuld.png")
 const STARTING_COINS := 0
 
@@ -19,18 +21,18 @@ var card_buttons: Dictionary = {}
 var levels := {
 	"Deep Line": 0,
 	"Quick Reel": 0,
-	"Steady Hull": 0,
-	"Fish Finder": 0,
+	"Sharper Hook": 0,
+	"Double Hook": 0,
 	"Golden Bait": 0,
 	"Salvage Hook": 0,
 }
 
 const ITEMS := [
-	{"name": "Deep Line", "description": "+10 depth; better rare odds", "price": 20, "tint": Color("31556a")},
-	{"name": "Quick Reel", "description": "Faster hook and retrieval", "price": 15, "tint": Color("42634d")},
-	{"name": "Steady Hull", "description": "Keep the boat steady", "price": 30, "tint": Color("66543f")},
-	{"name": "Fish Finder", "description": "20% faster bite checks", "price": 25, "tint": Color("354b70")},
-	{"name": "Golden Bait", "description": "25% better bite chance", "price": 20, "tint": Color("756238")},
+	{"name": "Deep Line", "description": "Unlock deep water (+25)", "price": 20, "tint": Color("31556a")},
+	{"name": "Quick Reel", "description": "2x hook speed", "price": 15, "tint": Color("42634d")},
+	{"name": "Sharper Hook", "description": "+1 second to type", "price": 30, "tint": Color("66543f")},
+	{"name": "Double Hook", "description": "25% chance: two fish", "price": 25, "tint": Color("354b70")},
+	{"name": "Golden Bait", "description": "Fish bite 30% sooner", "price": 20, "tint": Color("756238")},
 	{"name": "Salvage Hook", "description": "+50% rare fish weight", "price": 35, "tint": Color("644852")},
 ]
 
@@ -42,7 +44,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_U:
-		day_hud.start_round()
+		day_hud.close_shop()
 		get_viewport().set_input_as_handled()
 	elif visible and event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_E or event.keycode == KEY_ESCAPE):
 		# poest välja, tagasi dokile kõndima
@@ -54,7 +56,7 @@ func open_dock(message: String) -> void:
 	perks_label.text = "PERKS: " + perk_summary()
 	perks_label.tooltip_text = "After 1 survived round: Seasoned Angler (+10% bite chance, 10% faster checks). After 3: Deep Instinct (+25% rare fish weight). Perks last for this run."
 	round_label.text = "ROUND %d: %d GOLD / %ds" % [day_hud.day_number, day_hud.quota, int(day_hud.round_duration())]
-	depart_button.text = "ROW OUT [U]"
+	depart_button.text = "BACK TO DOCK [E]"
 	visible = true
 	depart_button.grab_focus()
 
@@ -121,7 +123,7 @@ func build_shop() -> void:
 	focus_style.border_color = Color("e7c77c")
 	focus_style.set_border_width_all(1)
 	depart_button.add_theme_stylebox_override("focus", focus_style)
-	depart_button.pressed.connect(day_hud.start_round)
+	depart_button.pressed.connect(day_hud.close_shop)
 	add_child(depart_button)
 
 	for index in range(ITEMS.size()):
@@ -213,6 +215,7 @@ func purchase(item: Dictionary) -> void:
 	levels[item_name] += 1
 	coins_label.text = str(coins)
 	coins_hud.text = str(coins)
+	coins_transacted.emit()
 	apply_upgrade(item_name)
 	dialogue_label.text = "A fine choice. Let's see if it helps you survive tomorrow."
 	var button: Button = card_buttons[item_name]
@@ -221,6 +224,8 @@ func purchase(item: Dictionary) -> void:
 
 func award_coins(amount: int) -> void:
 	coins += amount
+	if amount > 0:
+		coins_transacted.emit()
 	coins_hud.text = str(coins)
 	if is_instance_valid(coins_label):
 		coins_label.text = str(coins)
@@ -228,26 +233,23 @@ func award_coins(amount: int) -> void:
 func apply_upgrade(item_name: String) -> void:
 	match item_name:
 		"Deep Line":
-			boat.max_depth += 10.0
+			boat.max_depth += 25.0
 		"Quick Reel":
-			boat.speed += 12.0
+			boat.speed *= 2.0
 			boat.reel_duration *= 0.8
-		"Steady Hull":
-			boat.max_tilt *= 0.65
-			boat.rocking_angle *= 0.65
 
 
 # Modifiers derive from owned equipment and run progress; they cannot stack
 # accidentally when the dock is reopened or fishing is reset.
 func bite_interval_multiplier() -> float:
-	var multiplier := 0.8 if levels["Fish Finder"] > 0 else 1.0
+	var multiplier := 0.7 if levels["Golden Bait"] > 0 else 1.0
 	if day_hud.rounds_survived >= 1:
 		multiplier *= 0.9
 	return multiplier
 
 
 func bite_chance_multiplier() -> float:
-	var multiplier := 1.25 if levels["Golden Bait"] > 0 else 1.0
+	var multiplier := 1.0
 	if day_hud.rounds_survived >= 1:
 		multiplier *= 1.1
 	return multiplier
@@ -266,3 +268,11 @@ func perk_summary() -> String:
 	if day_hud.rounds_survived >= 1:
 		return "ANGLER | DEEP INSTINCT AT 3"
 	return "SURVIVE 1 / 3 ROUNDS TO UNLOCK"
+
+
+func typing_bonus() -> float:
+	return 1.0 if levels["Sharper Hook"] > 0 else 0.0
+
+
+func catch_count(roll: float) -> int:
+	return 2 if levels["Double Hook"] > 0 and roll < 0.25 else 1

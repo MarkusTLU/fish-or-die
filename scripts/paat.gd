@@ -1,8 +1,11 @@
 extends Node2D
 
+signal fish_bit
+signal reeling_changed(active: bool)
+
 @export var speed := 40.0
 @export var min_depth := 4.0
-@export var max_depth := 70.0
+@export var max_depth := 40.0
 @export var bob_height := 0.8
 @export var drift_distance := 2.0
 @export var row_speed := 30.0      # kui kiiresti paat sõuab (pikslit sekundis)
@@ -12,7 +15,7 @@ extends Node2D
 @export var rocking_angle := 0.012
 @export var max_tilt := 0.12   # kui palju lained paati maksimaalselt kallutavad
 const FISH_CATALOG = preload("res://scripts/fish_catalog.gd")
-const UI_FONT = preload("res://art/ui/m3x6.ttf")
+const UI_FONT = preload("res://art/ui/m5x7.ttf")
 
 const SURFACE_Y := 10.0            # veepind (106 - 96)
 const LINE_X := -5.0               # kus tamiil vette läheb
@@ -45,6 +48,7 @@ var reel_broke_surface := false
 var reel_tween: Tween
 var cast_tween: Tween
 var target_fish: Sprite2D
+var caught_count := 1
 var catch_popup: Control
 
 @export var rod: Sprite2D
@@ -57,7 +61,7 @@ var catch_popup: Control
 @onready var fishing_minigame = get_node("../UI/FishingMinigame")
 @onready var upgrade_store = get_node("../UI/UpgradeStore")
 @onready var day_hud = get_node("../UI/DayHUD")
-@onready var dock_prompt: Label = %DockPrompt
+@onready var dock_prompt: Control = %DockPrompt
 
 func _ready() -> void:
 	rest_position = position
@@ -115,7 +119,12 @@ func _process(delta: float) -> void:
 				# Paadi taha tekib väike vool
 				var stern_x := boat_x + (HULL_RIGHT + 2.0 if row_dir < 0.0 else HULL_LEFT - 2.0)
 				water.splash(stern_x, wake_force)
-	dock_prompt.visible = is_at_dock()
+	if state == State.BITE:
+		dock_prompt.show_action("SPACE", "Strike")
+	elif is_at_dock():
+		dock_prompt.show_action("E", "Dock")
+	else:
+		dock_prompt.hide()
 	var drift_x := 0.0   # automaatne triivimine on välja lülitatud, paati liigutab mängija
 	if water:
 		# Paat õõtsub samas rütmis veepinna rahuliku lainetusega.
@@ -211,6 +220,7 @@ func update_bite_chance(delta: float) -> void:
 	target_fish.position = Vector2(2, 1)
 	hook.add_child(target_fish)
 	state = State.BITE
+	fish_bit.emit()
 	queue_redraw()
 
 func clear_target_fish() -> void:
@@ -223,7 +233,8 @@ func _on_fish_caught() -> void:
 		return
 	# Bank a completed challenge immediately, even at the end of a round.
 	if is_instance_valid(target_fish):
-		day_hud.record_catch(fish_school.get_fish_value(target_fish))
+		caught_count = upgrade_store.catch_count(randf())
+		day_hud.record_catch(fish_school.get_fish_value(target_fish) * caught_count, caught_count)
 	start_reeling()
 
 
@@ -231,6 +242,7 @@ func start_reeling() -> void:
 	if reel_tween != null and reel_tween.is_valid():
 		reel_tween.kill()
 	state = State.REELING
+	reeling_changed.emit(true)
 	# Store the line attachment rather than the sprite's top-left corner.
 	reel_start = to_global(hook.position + Vector2(2, 0))
 	var surface_y := rest_position.y + SURFACE_Y
@@ -295,10 +307,11 @@ func update_reeling(progress: float) -> void:
 
 
 func finish_reeling() -> void:
+	reeling_changed.emit(false)
 	update_reeling(1.0)
 	rod.rotation = 0.0
 	if is_instance_valid(target_fish):
-		catch_popup.show_catch(target_fish.texture, fish_school.get_fish_value(target_fish))
+		catch_popup.show_catch(target_fish.texture, fish_school.get_fish_value(target_fish) * caught_count, caught_count)
 	clear_target_fish()
 	state = State.IDLE
 	bite_elapsed = 0.0
@@ -339,6 +352,7 @@ func _on_hook_lands() -> void:
 
 # Cancel pending casts/challenges on every round transition.
 func reset_fishing(at_dock: bool = false) -> void:
+	reeling_changed.emit(false)
 	if is_instance_valid(catch_popup):
 		catch_popup.cancel()
 	if cast_tween != null and cast_tween.is_valid():

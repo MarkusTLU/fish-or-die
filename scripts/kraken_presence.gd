@@ -1,5 +1,7 @@
 extends Node2D
 
+const TENTACLES = preload("res://scripts/kraken_tentacles.gd")
+
 const DISTANT = preload("res://art/audio/kraken_distant.wav")
 const APPROACHING = preload("res://art/audio/kraken_approaching.wav")
 const GROWL = preload("res://art/audio/kraken_growl.wav")
@@ -15,7 +17,7 @@ const WHISPERS: Array[String] = [
 @export_range(-40.0, 0.0, 0.5) var distant_volume_db := -19.0
 @export_range(-40.0, 0.0, 0.5) var approaching_volume_db := -15.0
 @export_range(-40.0, 0.0, 0.5) var growl_volume_db := -12.0
-@export_range(0.0, 0.6, 0.01) var shadow_opacity := 0.24
+@export_range(0.0, 1.0, 0.01) var shadow_opacity := 0.65
 
 var rng := RandomNumberGenerator.new()
 var event_remaining := 0.0
@@ -33,6 +35,10 @@ var growl_fade: Tween
 
 
 func _ready() -> void:
+	var underwater := ShaderMaterial.new()
+	underwater.shader = preload("res://shaders/kraken_water.gdshader")
+	underwater.set_shader_parameter("surface_y", water.surface_y)
+	material = underwater
 	rng.randomize()
 	ambient_voice = make_voice()
 	growl_voice = make_voice()
@@ -156,31 +162,10 @@ func _draw() -> void:
 		return
 	var progress := clampf(shadow_age / shadow_duration, 0.0, 1.0)
 	var reveal := sin(progress * PI)
-	var tint := Color(0.035, 0.09, 0.13, shadow_opacity * reveal * reveal * shadow_strength)
-	for arm in range(3):
-		draw_colored_polygon(tentacle_polygon(arm, progress), tint)
-
-
-func tentacle_polygon(arm: int, progress: float) -> PackedVector2Array:
+	var opacity := clampf(shadow_opacity * reveal * reveal * shadow_strength, 0.0, 1.0)
 	var drift := shadow_direction * (progress - 0.5) * 24.0
-	var root := Vector2(shadow_x + arm * 14.0 + drift, 190.0)
-	# Entire silhouettes stay beneath the surface, even at their highest point.
-	var tip := Vector2(root.x + shadow_direction * (18.0 + arm * 4.0), water.surface_y + 17.0 + arm * 7.0)
-	var control_a := root + Vector2(shadow_direction * -24.0, -30.0)
-	var control_b := tip + Vector2(shadow_direction * 24.0, 9.0)
-	var left := PackedVector2Array()
-	var right := PackedVector2Array()
-	for index in range(25):
-		var t := float(index) / 24.0
-		var point := root.bezier_interpolate(control_a, control_b, tip, t)
-		var next := root.bezier_interpolate(control_a, control_b, tip, minf(1.0, t + 0.01))
-		var previous := root.bezier_interpolate(control_a, control_b, tip, maxf(0.0, t - 0.01))
-		var tangent := (next - previous).normalized()
-		var normal := Vector2(-tangent.y, tangent.x)
-		point.x += sin(t * TAU + progress * TAU + arm) * 2.0 * t
-		var radius := lerpf(5.0, 0.5, t)
-		left.append(point + normal * radius)
-		right.append(point - normal * radius)
-	right.reverse()
-	left.append_array(right)
-	return left
+	# The same five arms as the dock Kraken, drifting entirely below the water.
+	# Their upper ends remain safely beneath even the lowest animated wave.
+	var origin := Vector2(roundf(shadow_x + drift), water.surface_y + 8.0)
+	draw_set_transform(origin)
+	TENTACLES.draw_arms(self, shadow_age, opacity)

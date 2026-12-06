@@ -2,8 +2,8 @@ extends Node
 
 @export var boat: Node2D
 @export var day_hud: Control
-@export_range(-40.0, 0.0, 0.5) var waves_volume_db := -16.0
-@export_range(-40.0, 0.0, 0.5) var underwater_volume_db := -18.0
+@export_range(-40.0, 0.0, 0.5) var waves_volume_db := -13.0
+@export_range(-40.0, 0.0, 0.5) var underwater_volume_db := -15.0
 @export_range(0.1, 10.0, 0.1) var transition_seconds := 2.0
 @export_range(0.0, 1.0, 0.05) var deep_waves_gain := 0.45
 
@@ -44,3 +44,10 @@ func _process(delta: float) -> void:
 
 func set_gain(player: AudioStreamPlayer, gain: float) -> void:
 	player.volume_db = linear_to_db(maxf(gain, 0.0001))
+
+
+func _exit_tree() -> void:
+	for player in [waves, underwater]:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null

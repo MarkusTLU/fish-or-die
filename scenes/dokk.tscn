@@ -17,6 +17,8 @@
 [ext_resource type="Texture2D" path="res://art/dokk/kalur_walk4.png" id="14_w4"]
 [ext_resource type="Texture2D" path="res://art/dokk/pood.png" id="15_shop"]
 
+[ext_resource type="Script" path="res://scripts/kraken_portrait.gd" id="16_kraken"]
+
 [sub_resource type="SpriteFrames" id="SpriteFrames_kalur"]
 animations = [{
 "frames": [{
@@ -96,3 +98,7 @@ centered = false
 
 [node name="DockUI" type="CanvasLayer" parent="."]
 layer = 1
+
+[node name="Kraken" type="Node2D" parent="."]
+position = Vector2(233, 95)
+script = ExtResource("16_kraken")

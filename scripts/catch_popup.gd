@@ -1,6 +1,6 @@
 extends Control
 
-const FONT = preload("res://art/ui/m3x6.ttf")
+const FONT = preload("res://art/ui/m5x7.ttf")
 const FISH_CATALOG = preload("res://scripts/fish_catalog.gd")
 const PANEL_SIZE := Vector2(120, 28)
 
@@ -21,12 +21,12 @@ func _ready() -> void:
 	set_process(false)
 
 
-func show_catch(texture: Texture2D, value: int) -> void:
+func show_catch(texture: Texture2D, value: int, count: int = 1) -> void:
 	cancel()
 	fish_texture = texture
 	reward = value
 	var species := FISH_CATALOG.for_texture(texture)
-	fish_name = species["name"]
+	fish_name = ("2x " if count == 2 else "") + species["name"]
 	fish_rarity = species["rarity"]
 	reveal = 0.0
 	elapsed = 0.0

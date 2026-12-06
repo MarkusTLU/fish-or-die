@@ -1,6 +1,6 @@
 extends RefCounted
 
-const RARITY_DEPTH := 80.0
+const RARITY_DEPTH := 65.0
 const SPECIES := [
 	{"name": "SARDINE", "rarity": "COMMON", "tier": 0, "value": 5,
 		"texture": preload("res://art/kalad/sardiin.png"), "shallow_weight": 85.0, "deep_weight": 40.0},
