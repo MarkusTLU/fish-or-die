@@ -54,7 +54,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_dock(message: String) -> void:
 	dialogue_label.text = message
 	perks_label.text = "PERKS: " + perk_summary()
-	perks_label.tooltip_text = "After 1 survived round: Seasoned Angler (+10% bite chance, 10% faster checks). After 3: Deep Instinct (+25% rare fish weight). Perks last for this run."
+	perks_label.tooltip_text = "After 1 survived round: Seasoned Angler (+10% attraction, 10% shorter bite wait). After 3: Deep Instinct (+25% rare fish weight). Perks last for this run."
 	round_label.text = "ROUND %d: %d GOLD / %ds" % [day_hud.day_number, day_hud.quota, int(day_hud.round_duration())]
 	depart_button.text = "BACK TO DOCK [E]"
 	visible = true

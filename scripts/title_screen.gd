@@ -26,7 +26,7 @@ func _ready() -> void:
 	menu.size = Vector2(220, 130)
 	menu.add_theme_constant_override("separation", 5)
 	add_child(menu)
-	var title := label("FISH OR DIE", 36, Color("f2dfb7"))
+	var title := label("Type the Tide", 36, Color("f2dfb7"))
 	menu.add_child(title)
 	menu.add_child(label("The deep is hungry. So are you.", 14, Color("a7d8e8")))
 	play_button = button("PLAY", start_game)
@@ -70,7 +70,7 @@ func build_help() -> void:
 	column.add_theme_constant_override("separation", 3)
 	help_panel.add_child(column)
 	column.add_child(label("HOW TO SURVIVE", 20, Color("f2dfb7")))
-	column.add_child(label("Dock: arrows to walk, E to talk / shop / leave.\nMeet the Kraken on the right. Accept your quota.\nLake: left / right to row. Space to cast or reel.\nUp / down: hook depth. Deeper fish are worth more.\nBite (!): Space to strike, then type the exact text.\nMatch capitals with Shift, and type spaces too.\nFill the quota, reel in, row right and press E.\nSell fish, buy gear, and survive the growing quota.", 12, Color("a7d8e8")))
+	column.add_child(label("Dock: arrows to walk, E to talk / shop / leave.\nAccept the quota from the Kraken on the right.\nLake: left / right to row. Space to cast or reel.\nUp/down: depth zone. Shallows bite most often.\nDeep: slower bites, 10g+ fish, harder phrases.\nOptional: tap F to lure. Bait helps passively.\nBite (!): Space within 2.5s, then type the text.\nMatch capitals (Shift) and spaces.\nFill the quota, row right and press E to sell.", 12, Color("a7d8e8")))
 	column.add_child(button("BACK", hide_help))
 	help_panel.hide()
 

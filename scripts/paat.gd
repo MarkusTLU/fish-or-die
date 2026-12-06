@@ -25,7 +25,7 @@ const HULL_LEFT := 4.0     # paadi põhja vasak ots (Paat-i suhtes)
 const HULL_RIGHT := 44.0   # paadi põhja parem ots
 
 @export_range(0.1, 30.0, 0.1) var bite_interval := 2.5
-@export_range(0.0, 1.0, 0.01) var bite_chance := 0.35
+@export_range(0.0, 1.0, 0.01) var bite_chance := 0.5
 @export_range(0.1, 5.0, 0.1) var reel_duration := 1.1
 
 enum State { IDLE, CASTING, IN_WATER, BITE, MINIGAME, REELING }
@@ -40,6 +40,12 @@ var rest_rotation := 0.0
 var waterline := 0.0   # kui sügavalt paat vees istub
 var bite_cooldown := 0.0
 var bite_elapsed := 0.0
+var bite_check_elapsed := 0.0
+var bite_zone := ""
+var lure_bonus := 0.0
+var lure_cooldown := 0.0
+var strike_remaining := 0.0
+const STRIKE_WINDOW := 2.5
 var reel_progress := 0.0
 var reel_start := Vector2.ZERO
 var reel_surface := Vector2.ZERO
@@ -84,6 +90,9 @@ func is_at_dock() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if day_hud.is_fishing() and event.is_action_pressed("attract_fish"):
+		attract_fish()
+		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and is_at_dock():
 		dock_prompt.visible = false
 		day_hud.go_to_dock()
@@ -121,6 +130,8 @@ func _process(delta: float) -> void:
 				water.splash(stern_x, wake_force)
 	if state == State.BITE:
 		dock_prompt.show_action("SPACE", "Strike")
+	elif state == State.IN_WATER:
+		dock_prompt.show_action("UP/DOWN", FISH_CATALOG.depth_zone(depth)["name"] + " | F: lure")
 	elif is_at_dock():
 		dock_prompt.show_action("E", "Dock")
 	else:
@@ -192,6 +203,9 @@ func _process(delta: float) -> void:
 			if state == State.IN_WATER:
 				update_bite_chance(delta)
 			elif state == State.BITE:
+				strike_remaining = maxf(0.0, strike_remaining - delta)
+				if strike_remaining <= 0.0:
+					_on_fish_escaped()
 				queue_redraw()
 
 		State.REELING:
@@ -201,17 +215,29 @@ func _draw() -> void:
 	if state == State.BITE:
 		draw_string(UI_FONT, bobber.position + Vector2(-1, -7), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("f2dfb7"))
 
-func update_bite_chance(delta: float) -> void:
+# A zone supplies frequent random checks plus a hard limit on unlucky waits.
+func update_bite_chance(delta: float, roll: float = -1.0) -> void:
 	if bite_cooldown > 0.0:
 		return
+	var zone := FISH_CATALOG.depth_zone(depth)
+	if bite_zone != zone["name"]:
+		reset_bite_wait()
+		bite_zone = zone["name"]
+	lure_cooldown = maxf(0.0, lure_cooldown - delta)
 	bite_elapsed += delta
-	var interval: float = maxf(0.1, bite_interval * upgrade_store.bite_interval_multiplier())
-	if bite_elapsed < interval:
-		return
-	bite_elapsed = fmod(bite_elapsed, interval)
-	var chance := clampf(bite_chance * upgrade_store.bite_chance_multiplier(), 0.0, 1.0)
-	if randf() >= chance:
-		return
+	bite_check_elapsed += delta
+	var interval: float = maxf(0.1, bite_interval * 0.4 * upgrade_store.bite_interval_multiplier())
+	var max_wait: float = zone["max_wait"] * upgrade_store.bite_interval_multiplier() / upgrade_store.bite_chance_multiplier()
+	if bite_elapsed < max_wait:
+		if bite_check_elapsed < interval:
+			return
+		bite_check_elapsed = fmod(bite_check_elapsed, interval)
+		var chance := clampf(bite_chance * zone["bite_multiplier"] * upgrade_store.bite_chance_multiplier() + lure_bonus, 0.0, 1.0)
+		lure_bonus = 0.0
+		var bite_roll := randf() if roll < 0.0 else roll
+		if bite_roll >= chance:
+			return
+
 	target_fish = Sprite2D.new()
 	var species := FISH_CATALOG.roll_species(depth, upgrade_store.rarity_bonus(), randf())
 	target_fish.texture = species["texture"]
@@ -220,8 +246,32 @@ func update_bite_chance(delta: float) -> void:
 	target_fish.position = Vector2(2, 1)
 	hook.add_child(target_fish)
 	state = State.BITE
+	strike_remaining = STRIKE_WINDOW
 	fish_bit.emit()
 	queue_redraw()
+
+# Two deliberate taps fill the bonus; holding F and key repeat do not count.
+func attract_fish() -> void:
+	if state != State.IN_WATER or bite_cooldown > 0.0 or lure_cooldown > 0.0:
+		return
+	var zone := FISH_CATALOG.depth_zone(depth)
+	if bite_zone != zone["name"]:
+		reset_bite_wait()
+		bite_zone = zone["name"]
+	lure_bonus = minf(0.25, lure_bonus + 0.125)
+	lure_cooldown = 0.3
+	if water:
+		water.splash(fishing_x(), 0.25)
+
+
+func reset_bite_wait() -> void:
+	bite_elapsed = 0.0
+	bite_check_elapsed = 0.0
+	bite_zone = ""
+	lure_bonus = 0.0
+	lure_cooldown = 0.0
+	strike_remaining = 0.0
+
 
 func clear_target_fish() -> void:
 	if is_instance_valid(target_fish):
@@ -314,20 +364,20 @@ func finish_reeling() -> void:
 		catch_popup.show_catch(target_fish.texture, fish_school.get_fish_value(target_fish) * caught_count, caught_count)
 	clear_target_fish()
 	state = State.IDLE
-	bite_elapsed = 0.0
+	reset_bite_wait()
 	bite_cooldown = 0.8
 	queue_redraw()
 
 func _on_fish_escaped() -> void:
 	clear_target_fish()
 	state = State.IN_WATER
-	bite_elapsed = 0.0
+	reset_bite_wait()
 	bite_cooldown = 1.5
 	queue_redraw()
 
 func start_cast() -> void:
 	state = State.CASTING
-	bite_elapsed = 0.0
+	reset_bite_wait()
 	fly_t = 0.0
 	depth = min_depth
 	cast_tween = create_tween()
@@ -361,7 +411,7 @@ func reset_fishing(at_dock: bool = false) -> void:
 		reel_tween.kill()
 	fishing_minigame.cancel()
 	clear_target_fish()
-	bite_elapsed = 0.0
+	reset_bite_wait()
 	state = State.IDLE
 	depth = min_depth
 	rod.rotation = 0.0

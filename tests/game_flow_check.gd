@@ -72,6 +72,62 @@ func run() -> void:
 	await process_frame
 	await capture("/tmp/fish-dock.png")
 	dock.accept_quota()
+	# Base gear must provide a viable first quota even with the worst fish rolls.
+	var catalog = load("res://scripts/fish_catalog.gd")
+	for roll_index in range(1001):
+		var species: Dictionary = catalog.roll_species(24.0, 0.0, float(roll_index) / 1000.0)
+		check(species["value"] >= 10, "Deep casts never roll a fish below 10 gold")
+	check(catalog.roll_species(4.0, 0.0, 0.0)["value"] == 5, "Shallow casts retain easy common fish")
+	for zone in catalog.DEPTH_ZONES:
+		boat.reset_fishing()
+		boat.state = boat.State.IN_WATER
+		boat.depth = maxf(4.0, zone["start"])
+		boat.update_bite_chance(zone["max_wait"] - 0.01, 1.0)
+		check(boat.state == boat.State.IN_WATER, "Failed rolls wait until the zone limit")
+		boat.update_bite_chance(0.02, 1.0)
+		check(boat.state == boat.State.BITE, "Every zone guarantees a bite at its wait limit")
+	boat.reset_fishing()
+	boat.state = boat.State.IN_WATER
+	boat.depth = 4.0
+	boat.update_bite_chance(1.0, 0.6)
+	check(boat.state == boat.State.BITE, "Shallows have frequent bites")
+	boat.reset_fishing()
+	boat.state = boat.State.IN_WATER
+	boat.depth = 24.0
+	boat.update_bite_chance(1.0, 0.6)
+	check(boat.state == boat.State.IN_WATER, "Deep water has lower bite chance")
+	boat.attract_fish()
+	for tap in range(20):
+		boat.attract_fish()
+	check(is_equal_approx(boat.lure_bonus, 0.125), "Rapid taps respect lure cooldown")
+	boat.update_bite_chance(0.3, 1.0)
+	boat.attract_fish()
+	check(is_equal_approx(boat.lure_bonus, 0.25), "Optional lure bonus is capped")
+	boat.update_bite_chance(0.71, 0.5)
+	check(boat.state == boat.State.BITE, "Optional lure improves the next bite roll")
+	boat.reset_fishing()
+	boat.state = boat.State.IN_WATER
+	boat.depth = 4.0
+	boat.update_bite_chance(2.9, 1.0)
+	boat.depth = 24.0
+	boat.update_bite_chance(0.1, 1.0)
+	check(is_equal_approx(boat.bite_elapsed, 0.1), "Switching zones cannot bank a shallow wait for a deep fish")
+	boat.depth = 30.0
+	boat.update_bite_chance(0.1, 1.0)
+	check(is_equal_approx(boat.bite_elapsed, 0.2), "Movement within a zone gives no timing bonus")
+	boat.reset_fishing()
+	check(InputMap.has_action("attract_fish"), "Optional lure has an input action")
+	var held_lure := InputEventKey.new()
+	held_lure.physical_keycode = KEY_F
+	held_lure.pressed = true
+	held_lure.echo = true
+	check(not held_lure.is_action_pressed("attract_fish"), "Held-key repeat cannot trigger lure taps")
+	# Ten common fish can cover the first quota without using the optional lure.
+	var common_catch_seconds := 3.0 + 0.87 + 1.1 * 1.3 + 0.8 + 2.8 + 4.0 * 0.34
+	check(common_catch_seconds * 10.0 + 10.0 < hud.day_length_seconds, "Shallow common catches can cover the first quota without lure taps")
+	# Five deep catches cover 50 gold even allowing the entire longest typing timer.
+	var worst_catch_seconds := 6.0 + 0.87 + 1.1 * 1.3 + 0.8 + 2.8 + 23.0 * 0.34
+	check(worst_catch_seconds * 5.0 + 10.0 < hud.day_length_seconds, "First quota has time for five minimum-value deep fish and travel")
 	hud.open_shop()
 	shop.award_coins(200)
 	for item in shop.ITEMS:
@@ -101,9 +157,12 @@ func run() -> void:
 	await capture("/tmp/fish-prompt-dock.png")
 	boat.bite_chance = 1.0
 	boat.bite_cooldown = 0.0
+	boat.bite_zone = catalog.depth_zone(boat.depth)["name"]
 	boat.bite_elapsed = 100.0
-	boat.update_bite_chance(0.01)
+	boat.update_bite_chance(0.01, 0.0)
 	check(boat.state == boat.State.BITE and feedback.bite.playing, "Bite plays sound")
+	boat._process(boat.STRIKE_WINDOW + 0.01)
+	check(boat.state == boat.State.IN_WATER and boat.target_fish == null, "Missed strike releases the fish")
 	boat.reset_fishing()
 	boat.state = boat.State.MINIGAME
 	var fish := Sprite2D.new()

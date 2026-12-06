@@ -1,6 +1,21 @@
 extends RefCounted
 
 const RARITY_DEPTH := 65.0
+const VALUABLE_DEPTH := 24.0
+const DEPTH_ZONES := [
+	{"name": "SHALLOWS", "start": 0.0, "bite_multiplier": 1.5, "max_wait": 3.0},
+	{"name": "MIDWATER", "start": 16.0, "bite_multiplier": 1.0, "max_wait": 4.0},
+	{"name": "DEEP", "start": 24.0, "bite_multiplier": 0.65, "max_wait": 6.0},
+	{"name": "TRENCH", "start": 41.0, "bite_multiplier": 0.45, "max_wait": 8.0},
+]
+
+
+static func depth_zone(depth: float) -> Dictionary:
+	for index in range(DEPTH_ZONES.size() - 1, -1, -1):
+		if depth >= DEPTH_ZONES[index]["start"]:
+			return DEPTH_ZONES[index]
+	return DEPTH_ZONES[0]
+
 const SPECIES := [
 	{"name": "SARDINE", "rarity": "COMMON", "tier": 0, "value": 5,
 		"texture": preload("res://art/kalad/sardiin.png"), "shallow_weight": 85.0, "deep_weight": 40.0},
@@ -18,6 +33,9 @@ static func probabilities(depth: float, rarity_bonus: float = 0.0) -> Array[floa
 	var total := 0.0
 	for species in SPECIES:
 		var weight := lerpf(species["shallow_weight"], species["deep_weight"], depth_factor)
+		# Deeper casts trade harder typing for a dependable 10-gold minimum.
+		if depth >= VALUABLE_DEPTH and species["tier"] == 0:
+			weight = 0.0
 		weight *= 1.0 + maxf(0.0, rarity_bonus) * float(species["tier"]) / 2.0
 		weights.append(weight)
 		total += weight
