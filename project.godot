@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Kursor="*res://scripts/kursor.gd"
+Muusika="*res://scripts/muusika.gd"
 UIAudio="*res://scripts/ui_audio.gd"
 
 [display]

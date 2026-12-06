@@ -30,6 +30,7 @@
 [ext_resource type="PackedScene" path="res://scenes/dokk.tscn" id="90_dockview"]
 [ext_resource type="Script" uid="uid://b3qxtrtkj7dxv" path="res://scripts/interaction_prompt.gd" id="91_prompt"]
 [ext_resource type="Script" uid="uid://cmeieuf7kxrve" path="res://scripts/gameplay_audio.gd" id="92_audio"]
+[ext_resource type="Script" uid="uid://xgxgbr500mrr" path="res://scripts/paus_menuu.gd" id="93_pause"]
 
 [sub_resource type="Theme" id="Theme_hud"]
 default_font = ExtResource("16_2cqfq")
@@ -212,9 +213,9 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -43.0
+offset_left = -60.0
 offset_top = 8.0
-offset_right = -8.0
+offset_right = -25.0
 offset_bottom = 30.0
 grow_horizontal = 0
 mouse_filter = 2
@@ -274,3 +275,6 @@ day_hud = NodePath("../UI/DayHUD")
 
 [node name="GameplayAudio" type="Node" parent="." unique_id=1355204630]
 script = ExtResource("92_audio")
+
+[node name="PausMenuu" type="CanvasLayer" parent="." unique_id=1888694933]
+script = ExtResource("93_pause")
